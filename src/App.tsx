@@ -71,6 +71,18 @@ function App() {
       <header className="topbar">
         <span className="date">{dateLabel}</span>
         <span className="campus">南昌 · 前湖校区</span>
+        <nav className="desk-nav" aria-label="主导航">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`desk-tab${tab === item.id ? ' active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
       </header>
 
       {tab === 'today' && (
