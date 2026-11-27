@@ -1,0 +1,59 @@
+:root {
+  --bg: #080a0e;
+  --surface: #12161c;
+  --surface-2: #171c24;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.13);
+  --text: #edf1f5;
+  --muted: #9aa3b2;
+  --dim: #626c7a;
+  --mint: #6fe3c4;
+  --amber: #ffb86b;
+  --rain: #6ea8ff;
+
+  --sans: 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', 'Microsoft YaHei', system-ui,
+    -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  color-scheme: dark;
+  font: 15px/1.5 var(--sans);
+  color: var(--text);
+  background: #05070a;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background-color: #05070a;
+  background-image: radial-gradient(720px 420px at 50% 0%, rgba(111, 227, 196, 0.05), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+::selection {
+  background: rgba(111, 227, 196, 0.24);
+}
