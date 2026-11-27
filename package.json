@@ -11,6 +11,7 @@
     "cap:android": "npm run build && cap sync android && cap open android",
     "cap:ios": "npm run build && cap sync ios && cap open ios",
     "build": "tsc -b && vite build",
+    "build:web": "tsc -b && vite build --mode public",
     "lint": "oxlint",
     "preview": "vite preview"
   },

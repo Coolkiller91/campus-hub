@@ -1,6 +1,6 @@
 import { fallbackWeather } from '../data/mock'
 import type { Weather, WeatherHour } from '../types'
-import { apiUrl, isNativeApp } from './api'
+import { apiUrl, syncEnabled } from './api'
 
 const NANCHANG = { latitude: 28.6833, longitude: 115.8583 }
 const WEATHER_TIMEOUT = 10_000
@@ -69,10 +69,10 @@ function labelOf(code: number): string {
   return WEATHER_LABELS[code] ?? '多云'
 }
 
-/** 真实天气来自 Open-Meteo（免 key）；网页版优先走后端缓存，失败后直连，再失败用上次成功数据 */
+/** 真实天气来自 Open-Meteo（免 key）；有后端时优先走后端缓存，否则直连，再失败用上次成功数据 */
 export async function fetchWeather(): Promise<Weather> {
-  // APK 内没有后端，直接连上游，避免发注定失败的请求
-  if (!isNativeApp) {
+  // APK 与公共静态站都没有后端，直接连上游，避免发注定失败的请求
+  if (syncEnabled) {
     try {
       const proxy = new URL(apiUrl('/weather'), window.location.origin)
       proxy.searchParams.set('latitude', String(NANCHANG.latitude))
