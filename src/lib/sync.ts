@@ -1,5 +1,6 @@
 import type { Exam, Todo } from './useTaskStore'
 import { apiUrl } from './api'
+import { clientId } from './clientId'
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline'
 
@@ -22,7 +23,11 @@ const TIMEOUT = 3500
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(apiUrl(path), {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Client-Id': clientId(),
+      ...(init?.headers ?? {}),
+    },
     signal: AbortSignal.timeout(TIMEOUT),
   })
   if (!response.ok) throw new Error(`api ${response.status}`)

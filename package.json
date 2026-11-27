@@ -19,6 +19,7 @@
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
     "@capacitor/ios": "^8.6.3",
+    "@cloudbase/js-sdk": "^3.11.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "jszip": "^3.10.2",

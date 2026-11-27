@@ -1,6 +1,6 @@
 import cors from 'cors'
 import express from 'express'
-import { db, migrate, seed } from './db.mjs'
+import { db, getOrCreateUser, migrate, seed } from './db.mjs'
 import { parseIcs } from './ics.mjs'
 
 migrate()
@@ -8,10 +8,27 @@ seed()
 
 const app = express()
 const PORT = Number(process.env.PORT ?? 8787)
-const USER_ID = 1
 
 app.use(cors())
 app.use(express.json({ limit: '2mb' }))
+
+const CLIENT_ID = /^[A-Za-z0-9_-]{8,64}$/
+
+/** 数据接口按浏览器匿名标识隔离；没有标识就拒绝，避免所有人落在同一个账户 */
+function requireUser(req, res, next) {
+  const clientId = req.get('x-client-id')
+  if (typeof clientId !== 'string' || !CLIENT_ID.test(clientId)) {
+    res.status(400).json({ error: '缺少有效的客户端标识' })
+    return
+  }
+  try {
+    req.userId = getOrCreateUser(clientId)
+  } catch {
+    res.status(500).json({ error: '客户端标识初始化失败' })
+    return
+  }
+  next()
+}
 
 function toCourse(row) {
   return {
@@ -58,11 +75,11 @@ function toAssignment(row) {
   }
 }
 
-function updateRow(table, id, fields) {
+function updateRow(table, id, fields, userId) {
   const entries = Object.entries(fields).filter(([, value]) => value !== undefined)
   if (entries.length === 0) return 0
   const sql = `UPDATE ${table} SET ${entries.map(([column]) => `${column} = ?`).join(', ')} WHERE id = ? AND user_id = ?`
-  const info = db.prepare(sql).run(...entries.map(([, value]) => value), id, USER_ID)
+  const info = db.prepare(sql).run(...entries.map(([, value]) => value), id, userId)
   return info.changes
 }
 
@@ -85,7 +102,7 @@ app.get('/api/v1', (req, res) => {
     ],
     limits: [
       '学习通账号抓取未实现：无开放接口，且不保存第三方账号凭据',
-      '认证与多用户尚未接入，当前固定演示用户',
+      '按浏览器本机匿名标识隔离数据，不含账号登录',
     ],
   })
 })
@@ -222,16 +239,16 @@ app.get('/api/v1/weather', async (req, res) => {
 
 /* ---------- 课表 ---------- */
 
-app.get('/api/v1/courses', (req, res) => {
+app.get('/api/v1/courses', requireUser, (req, res) => {
   const rows = db
     .prepare(
       'SELECT * FROM courses WHERE user_id = ? ORDER BY day_of_week, start_minute',
     )
-    .all(USER_ID)
+    .all(req.userId)
   res.json(rows.map(toCourse))
 })
 
-app.post('/api/v1/courses', (req, res) => {
+app.post('/api/v1/courses', requireUser, (req, res) => {
   const { name, teacher = '', location = '', dayOfWeek, start, end } = req.body ?? {}
   if (typeof name !== 'string' || !name.trim()) {
     res.status(400).json({ error: 'name 必填' })
@@ -250,12 +267,12 @@ app.post('/api/v1/courses', (req, res) => {
     .prepare(
       'INSERT INTO courses (user_id, name, teacher, location, day_of_week, start_minute, end_minute) VALUES (?, ?, ?, ?, ?, ?, ?)',
     )
-    .run(USER_ID, name.trim(), teacher, location, dayOfWeek, start, end)
+    .run(req.userId, name.trim(), teacher, location, dayOfWeek, start, end)
   const row = db.prepare('SELECT * FROM courses WHERE id = ?').get(info.lastInsertRowid)
   res.status(201).json(toCourse(row))
 })
 
-app.patch('/api/v1/courses/:id', (req, res) => {
+app.patch('/api/v1/courses/:id', requireUser, (req, res) => {
   const body = req.body ?? {}
   const patch = {}
   if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim()
@@ -265,7 +282,7 @@ app.patch('/api/v1/courses/:id', (req, res) => {
   if (Number.isInteger(body.start)) patch.start_minute = body.start
   if (Number.isInteger(body.end)) patch.end_minute = body.end
 
-  const changes = updateRow('courses', req.params.id, patch)
+  const changes = updateRow('courses', req.params.id, patch, req.userId)
   if (changes === 0) {
     res.status(404).json({ error: '课程不存在' })
     return
@@ -274,25 +291,25 @@ app.patch('/api/v1/courses/:id', (req, res) => {
   res.json(toCourse(row))
 })
 
-app.delete('/api/v1/courses/:id', (req, res) => {
-  db.prepare('DELETE FROM courses WHERE id = ? AND user_id = ?').run(req.params.id, USER_ID)
+app.delete('/api/v1/courses/:id', requireUser, (req, res) => {
+  db.prepare('DELETE FROM courses WHERE id = ? AND user_id = ?').run(req.params.id, req.userId)
   res.json({ ok: true })
 })
 
 /* ---------- 任务 ---------- */
 
-app.get('/api/v1/tasks', (req, res) => {
+app.get('/api/v1/tasks', requireUser, (req, res) => {
   const source = typeof req.query.source === 'string' ? req.query.source : null
   const order = 'ORDER BY done ASC, due_at IS NULL, due_at ASC, created_at DESC'
   const rows = source
     ? db
         .prepare(`SELECT * FROM tasks WHERE user_id = ? AND source = ? ${order}`)
-        .all(USER_ID, source)
-    : db.prepare(`SELECT * FROM tasks WHERE user_id = ? ${order}`).all(USER_ID)
+        .all(req.userId, source)
+    : db.prepare(`SELECT * FROM tasks WHERE user_id = ? ${order}`).all(req.userId)
   res.json(rows.map(toTask))
 })
 
-app.post('/api/v1/tasks', (req, res) => {
+app.post('/api/v1/tasks', requireUser, (req, res) => {
   const {
     id: rawId,
     title,
@@ -327,12 +344,12 @@ app.post('/api/v1/tasks', (req, res) => {
        source = excluded.source,
        due_at = excluded.due_at,
        done = excluded.done`,
-  ).run(id, USER_ID, title.trim(), source, dueAt, done ? 1 : 0, created)
+  ).run(id, req.userId, title.trim(), source, dueAt, done ? 1 : 0, created)
   const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id)
   res.status(201).json(toTask(row))
 })
 
-app.patch('/api/v1/tasks/:id', (req, res) => {
+app.patch('/api/v1/tasks/:id', requireUser, (req, res) => {
   const body = req.body ?? {}
   const patch = {}
   if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim()
@@ -346,7 +363,7 @@ app.patch('/api/v1/tasks/:id', (req, res) => {
     patch.due_at = body.dueAt
   }
 
-  const changes = updateRow('tasks', req.params.id, patch)
+  const changes = updateRow('tasks', req.params.id, patch, req.userId)
   if (changes === 0) {
     res.status(404).json({ error: '任务不存在' })
     return
@@ -355,21 +372,21 @@ app.patch('/api/v1/tasks/:id', (req, res) => {
   res.json(toTask(row))
 })
 
-app.delete('/api/v1/tasks/:id', (req, res) => {
-  db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(req.params.id, USER_ID)
+app.delete('/api/v1/tasks/:id', requireUser, (req, res) => {
+  db.prepare('DELETE FROM tasks WHERE id = ? AND user_id = ?').run(req.params.id, req.userId)
   res.json({ ok: true })
 })
 
 /* ---------- 考试 ---------- */
 
-app.get('/api/v1/exams', (req, res) => {
+app.get('/api/v1/exams', requireUser, (req, res) => {
   const rows = db
     .prepare('SELECT * FROM exams WHERE user_id = ? ORDER BY pinned DESC, date ASC')
-    .all(USER_ID)
+    .all(req.userId)
   res.json(rows.map(toExam))
 })
 
-app.post('/api/v1/exams', (req, res) => {
+app.post('/api/v1/exams', requireUser, (req, res) => {
   const {
     id: rawId,
     title,
@@ -388,7 +405,7 @@ app.post('/api/v1/exams', (req, res) => {
     typeof rawId === 'string' && rawId.trim()
       ? rawId.trim()
       : `e-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-  if (pinned) db.prepare('UPDATE exams SET pinned = 0 WHERE user_id = ?').run(USER_ID)
+  if (pinned) db.prepare('UPDATE exams SET pinned = 0 WHERE user_id = ?').run(req.userId)
   db.prepare(
     `INSERT INTO exams (id, user_id, title, date, time, location, seat, pinned)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -399,12 +416,12 @@ app.post('/api/v1/exams', (req, res) => {
        location = excluded.location,
        seat = excluded.seat,
        pinned = excluded.pinned`,
-  ).run(id, USER_ID, title.trim(), date, time, location, seat, pinned ? 1 : 0)
+  ).run(id, req.userId, title.trim(), date, time, location, seat, pinned ? 1 : 0)
   const row = db.prepare('SELECT * FROM exams WHERE id = ?').get(id)
   res.status(201).json(toExam(row))
 })
 
-app.patch('/api/v1/exams/:id', (req, res) => {
+app.patch('/api/v1/exams/:id', requireUser, (req, res) => {
   const body = req.body ?? {}
   const patch = {}
   if (typeof body.title === 'string' && body.title.trim()) patch.title = body.title.trim()
@@ -416,13 +433,13 @@ app.patch('/api/v1/exams/:id', (req, res) => {
     patch.pinned = body.pinned ? 1 : 0
     if (patch.pinned === 1) {
       db.prepare('UPDATE exams SET pinned = 0 WHERE user_id = ? AND id != ?').run(
-        USER_ID,
+        req.userId,
         req.params.id,
       )
     }
   }
 
-  const changes = updateRow('exams', req.params.id, patch)
+  const changes = updateRow('exams', req.params.id, patch, req.userId)
   if (changes === 0) {
     res.status(404).json({ error: '考试不存在' })
     return
@@ -431,23 +448,23 @@ app.patch('/api/v1/exams/:id', (req, res) => {
   res.json(toExam(row))
 })
 
-app.delete('/api/v1/exams/:id', (req, res) => {
-  db.prepare('DELETE FROM exams WHERE id = ? AND user_id = ?').run(req.params.id, USER_ID)
+app.delete('/api/v1/exams/:id', requireUser, (req, res) => {
+  db.prepare('DELETE FROM exams WHERE id = ? AND user_id = ?').run(req.params.id, req.userId)
   res.json({ ok: true })
 })
 
 /* ---------- 作业（只读） ---------- */
 
-app.get('/api/v1/assignments', (req, res) => {
+app.get('/api/v1/assignments', requireUser, (req, res) => {
   const rows = db
     .prepare('SELECT * FROM assignments WHERE user_id = ? ORDER BY due_at ASC')
-    .all(USER_ID)
+    .all(req.userId)
   res.json(rows.map(toAssignment))
 })
 
 /* ---------- ICS 课表导入 ---------- */
 
-app.post('/api/v1/schedule/import', (req, res) => {
+app.post('/api/v1/schedule/import', requireUser, (req, res) => {
   const { ics, persist = false, replace = false } = req.body ?? {}
   if (typeof ics !== 'string' || !ics.includes('BEGIN:VCALENDAR')) {
     res.status(400).json({ error: '请提供有效的 ICS 文本' })
@@ -463,10 +480,10 @@ app.post('/api/v1/schedule/import', (req, res) => {
     )
     db.exec('BEGIN')
     try {
-      if (replace) db.prepare('DELETE FROM courses WHERE user_id = ?').run(USER_ID)
+      if (replace) db.prepare('DELETE FROM courses WHERE user_id = ?').run(req.userId)
       for (const course of result.courses) {
         insert.run(
-          USER_ID,
+          req.userId,
           course.name,
           course.teacher,
           course.location,

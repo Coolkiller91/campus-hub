@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { deadlines } from '../data/mock'
+import { cloudEnabled } from '../lib/cloud'
+import type { CloudAccount } from '../lib/cloud'
 import { examAt, examCountdown, examMeta } from '../lib/exams'
 import { formatDuration, formatTime } from '../lib/facts'
 import type { SyncStatus } from '../lib/sync'
@@ -48,7 +50,15 @@ function dueText(due: number): string {
   return `${day} ${formatTime(date.getHours() * 60 + date.getMinutes())}`
 }
 
-export default function Tasks({ store }: { store: TaskStore }) {
+export default function Tasks({
+  store,
+  account,
+  onOpenAuth,
+}: {
+  store: TaskStore
+  account: CloudAccount | null
+  onOpenAuth: () => void
+}) {
   const [filter, setFilter] = useState<Filter>('all')
   const [text, setText] = useState('')
   const [open, setOpen] = useState(false)
@@ -174,6 +184,15 @@ export default function Tasks({ store }: { store: TaskStore }) {
         <p>
           考试倒计时和待办，集中在这里。
           <span className={`sync-badge ${store.status}`}>{SYNC_LABEL[store.status]}</span>
+          {account ? (
+            <span className="sync-account">{account.label}</span>
+          ) : (
+            cloudEnabled && (
+              <button type="button" className="sync-login" onClick={onOpenAuth}>
+                登录同步
+              </button>
+            )
+          )}
         </p>
       </div>
 

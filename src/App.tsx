@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import AuthSheet from './components/AuthSheet'
 import MiniPlayer from './components/MiniPlayer'
 import { deadlines, fallbackWeather, holiday, parcels } from './data/mock'
 import { pickExam } from './lib/exams'
 import { buildFacts, clampNow } from './lib/facts'
+import { useAuth } from './lib/useAuth'
 import { useLocalPlayer } from './lib/useLocalPlayer'
 import { cachedWeather, fetchWeather } from './lib/weather'
 import { useSchedule } from './lib/useSchedule'
@@ -39,8 +41,10 @@ function App() {
   const [todayIndex] = useState(() => new Date().getDay())
   const { week, addCourse, removeCourse } = useSchedule()
   const player = useLocalPlayer()
-  const taskStore = useTaskStore()
+  const auth = useAuth()
+  const taskStore = useTaskStore(auth.account?.uid ?? null)
   const pinnedExam = pickExam(taskStore.exams)
+  const [authOpen, setAuthOpen] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -83,6 +87,16 @@ function App() {
             </button>
           ))}
         </nav>
+        {auth.enabled && (
+          <button
+            type="button"
+            className={`account-btn${auth.account ? ' on' : ''}`}
+            onClick={() => setAuthOpen(true)}
+            aria-label={auth.account ? `账号 ${auth.account.label}` : '登录'}
+          >
+            {auth.account ? auth.account.label.slice(0, 1).toUpperCase() : '登录'}
+          </button>
+        )}
       </header>
 
       {tab === 'today' && (
@@ -109,7 +123,11 @@ function App() {
 
       {tab === 'fun' && <Fun player={player} />}
 
-      {tab === 'tasks' && <Tasks store={taskStore} />}
+      {tab === 'tasks' && (
+        <Tasks store={taskStore} account={auth.account} onOpenAuth={() => setAuthOpen(true)} />
+      )}
+
+      {authOpen && <AuthSheet auth={auth} onClose={() => setAuthOpen(false)} />}
 
       <div className="bottom">
         {player.current && tab !== 'fun' && (

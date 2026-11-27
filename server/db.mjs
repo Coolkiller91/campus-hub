@@ -67,6 +67,26 @@ CREATE INDEX IF NOT EXISTS idx_exams_user_date ON exams (user_id, date);
 
 export function migrate() {
   db.exec(SCHEMA)
+  // 老库没有 client_key：补一列匿名标识，并保证不同浏览器不会共用同一份数据
+  const columns = db.prepare('PRAGMA table_info(users)').all()
+  if (!columns.some((column) => column.name === 'client_key')) {
+    db.exec('ALTER TABLE users ADD COLUMN client_key TEXT')
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_client_key ON users (client_key)')
+}
+
+/** 按浏览器匿名标识取用户，首次访问时自动建一条；同一标识复用同一份数据 */
+export function getOrCreateUser(clientKey) {
+  const found = db.prepare('SELECT id FROM users WHERE client_key = ?').get(clientKey)
+  if (found) return found.id
+
+  db.prepare('INSERT OR IGNORE INTO users (client_key, name, created_at) VALUES (?, ?, ?)').run(
+    clientKey,
+    '本机用户',
+    new Date().toISOString(),
+  )
+  const row = db.prepare('SELECT id FROM users WHERE client_key = ?').get(clientKey)
+  return row.id
 }
 
 function isoAt(dayOffset, minute) {
