@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { syncEnabled } from './api'
 import {
   fetchRemote,
   patchExam,
@@ -98,6 +99,9 @@ export function useTaskStore() {
 
   // 启动时先渲染本地缓存，再拉取远端；本地独有的条目回推后端
   useEffect(() => {
+    // 纯本地模式：状态停留在初始的 local，不发请求
+    if (!syncEnabled) return
+
     let cancelled = false
 
     async function boot() {
@@ -130,8 +134,10 @@ export function useTaskStore() {
     }
   }, [bootSnapshot])
 
-  function track(promise: Promise<unknown>) {
-    promise.then(
+  /** 纯本地模式下不发起任何请求，状态保持在 local */
+  function track(task: () => Promise<unknown>) {
+    if (!syncEnabled) return
+    task().then(
       () => setStatus('synced'),
       () => setStatus('offline'),
     )
@@ -146,7 +152,7 @@ export function useTaskStore() {
       const cleared = input.pinned ? list.map((item) => ({ ...item, pinned: false })) : list
       return [...cleared, exam]
     })
-    track(pushExam(exam))
+    track(() => pushExam(exam))
   }
 
   function updateExam(id: string, input: ExamInput) {
@@ -154,12 +160,12 @@ export function useTaskStore() {
       const cleared = input.pinned ? list.map((item) => ({ ...item, pinned: false })) : list
       return cleared.map((item) => (item.id === id ? { ...item, ...input } : item))
     })
-    track(patchExam(id, input))
+    track(() => patchExam(id, input))
   }
 
   function removeExam(id: string) {
     setExams((list) => list.filter((item) => item.id !== id))
-    track(removeExamRemote(id))
+    track(() => removeExamRemote(id))
   }
 
   function togglePin(id: string) {
@@ -169,7 +175,7 @@ export function useTaskStore() {
     setExams((list) =>
       list.map((item) => ({ ...item, pinned: item.id === id ? pinned : false })),
     )
-    track(patchExam(id, { pinned }))
+    track(() => patchExam(id, { pinned }))
   }
 
   function addTodo(title: string) {
@@ -182,7 +188,7 @@ export function useTaskStore() {
       createdAt: Date.now(),
     }
     setTodos((list) => [todo, ...list])
-    track(pushTodo(todo))
+    track(() => pushTodo(todo))
   }
 
   function toggleTodo(id: string) {
@@ -190,12 +196,12 @@ export function useTaskStore() {
     if (!target) return
     const done = !target.done
     setTodos((list) => list.map((item) => (item.id === id ? { ...item, done } : item)))
-    track(patchTodo(id, { done }))
+    track(() => patchTodo(id, { done }))
   }
 
   function removeTodo(id: string) {
     setTodos((list) => list.filter((item) => item.id !== id))
-    track(removeTodoRemote(id))
+    track(() => removeTodoRemote(id))
   }
 
   function toggleHomework(id: string) {

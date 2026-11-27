@@ -5,7 +5,7 @@ import { deadlines, fallbackWeather, holiday, parcels } from './data/mock'
 import { pickExam } from './lib/exams'
 import { buildFacts, clampNow } from './lib/facts'
 import { useLocalPlayer } from './lib/useLocalPlayer'
-import { fetchWeather } from './lib/weather'
+import { cachedWeather, fetchWeather } from './lib/weather'
 import { useSchedule } from './lib/useSchedule'
 import { useTaskStore } from './lib/useTaskStore'
 import Fun from './pages/Fun'
@@ -33,7 +33,7 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
 
 function App() {
   const [tab, setTab] = useState<Tab>('today')
-  const [weather, setWeather] = useState<Weather>(fallbackWeather)
+  const [weather, setWeather] = useState<Weather>(() => cachedWeather() ?? fallbackWeather)
   const [now, setNow] = useState(() => clampNow(new Date()))
   const [dateLabel] = useState(() => dateFormatter.format(new Date()))
   const [todayIndex] = useState(() => new Date().getDay())

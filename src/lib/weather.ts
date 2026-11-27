@@ -1,8 +1,38 @@
 import { fallbackWeather } from '../data/mock'
 import type { Weather, WeatherHour } from '../types'
-import { apiUrl } from './api'
+import { apiUrl, isNativeApp } from './api'
 
 const NANCHANG = { latitude: 28.6833, longitude: 115.8583 }
+const WEATHER_TIMEOUT = 10_000
+const CACHE_KEY = 'campus.weather.v1'
+const CACHE_TTL = 60 * 60 * 1000
+
+interface WeatherCache {
+  at: number
+  data: Weather
+}
+
+/** 上次成功取到的真实天气；一小时内先拿来渲染，避免首屏闪成内置假数据 */
+export function cachedWeather(): Weather | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const cache = JSON.parse(raw) as WeatherCache
+    if (!cache?.data || !Array.isArray(cache.data.hours)) return null
+    if (Date.now() - cache.at > CACHE_TTL) return null
+    return cache.data
+  } catch {
+    return null
+  }
+}
+
+function saveWeather(data: Weather) {
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data }))
+  } catch {
+    // 存储已满或隐私模式时忽略
+  }
+}
 
 const WEATHER_LABELS: Record<number, string> = {
   0: '晴',
@@ -39,19 +69,27 @@ function labelOf(code: number): string {
   return WEATHER_LABELS[code] ?? '多云'
 }
 
-/** 真实天气来自 Open-Meteo（免 key）；优先走本地后端缓存，失败后直连，再失败回退内置数据 */
+/** 真实天气来自 Open-Meteo（免 key）；网页版优先走后端缓存，失败后直连，再失败用上次成功数据 */
 export async function fetchWeather(): Promise<Weather> {
-  try {
-    const proxy = new URL(apiUrl('/weather'), window.location.origin)
-    proxy.searchParams.set('latitude', String(NANCHANG.latitude))
-    proxy.searchParams.set('longitude', String(NANCHANG.longitude))
-    const response = await fetch(proxy.toString(), { signal: AbortSignal.timeout(6000) })
-    if (response.ok) {
-      const data = (await response.json()) as Weather
-      if (data?.source === 'live' && Array.isArray(data.hours)) return data
+  // APK 内没有后端，直接连上游，避免发注定失败的请求
+  if (!isNativeApp) {
+    try {
+      const proxy = new URL(apiUrl('/weather'), window.location.origin)
+      proxy.searchParams.set('latitude', String(NANCHANG.latitude))
+      proxy.searchParams.set('longitude', String(NANCHANG.longitude))
+      const response = await fetch(proxy.toString(), {
+        signal: AbortSignal.timeout(WEATHER_TIMEOUT),
+      })
+      if (response.ok) {
+        const data = (await response.json()) as Weather
+        if (data?.source === 'live' && Array.isArray(data.hours)) {
+          saveWeather(data)
+          return data
+        }
+      }
+    } catch {
+      // 后端未启动时直接请求上游
     }
-  } catch {
-    // 后端未启动时直接请求上游
   }
 
   try {
@@ -63,7 +101,9 @@ export async function fetchWeather(): Promise<Weather> {
     url.searchParams.set('timezone', 'Asia/Shanghai')
     url.searchParams.set('forecast_days', '7')
 
-    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(6000) })
+    const response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(WEATHER_TIMEOUT),
+    })
     if (!response.ok) throw new Error(`weather ${response.status}`)
 
     const data = await response.json()
@@ -95,7 +135,7 @@ export async function fetchWeather(): Promise<Weather> {
       rain: data.daily.precipitation_probability_max?.[index] ?? 0,
     }))
 
-    return {
+    const live: Weather = {
       temp: nowHour.temp,
       code,
       label: labelOf(code),
@@ -106,7 +146,9 @@ export async function fetchWeather(): Promise<Weather> {
       daily: daily.length > 0 ? daily : fallbackWeather.daily,
       source: 'live',
     }
+    saveWeather(live)
+    return live
   } catch {
-    return fallbackWeather
+    return cachedWeather() ?? fallbackWeather
   }
 }

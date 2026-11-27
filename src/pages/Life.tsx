@@ -2,8 +2,9 @@ import { useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import WeatherGlyph from '../components/WeatherGlyph'
 import { deadlines, holiday, parcels } from '../data/mock'
-import { apiUrl } from '../lib/api'
 import { formatDuration, formatTime } from '../lib/facts'
+import { parseIcs } from '../lib/ics'
+import type { IcsCourse } from '../lib/ics'
 import type { Course, WeekSchedule, Weather } from '../types'
 
 interface Props {
@@ -35,15 +36,6 @@ function toMinute(value: string): number {
 function forecastName(date: string, index: number): string {
   if (index === 0) return '今天'
   return WEEK_SHORT[new Date(`${date}T00:00:00`).getDay()]
-}
-
-interface IcsCourse {
-  name: string
-  teacher: string
-  location: string
-  dayOfWeek: number
-  start: number
-  end: number
 }
 
 interface IcsResult {
@@ -124,18 +116,17 @@ export default function Life({ weather, now, holidayDays, week, addCourse, remov
     setIcsBusy(true)
     setIcsError('')
     try {
-      const response = await fetch(apiUrl('/schedule/import'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ics: text, persist: false }),
-        signal: AbortSignal.timeout(6000),
-      })
-      if (!response.ok) throw new Error(`api ${response.status}`)
-      const data = (await response.json()) as IcsResult
+      const parsed = parseIcs(text)
+      const data: IcsResult = {
+        events: parsed.events,
+        imported: parsed.courses.length,
+        skipped: parsed.skipped,
+        courses: parsed.courses,
+      }
       setIcsResult(data)
       if (data.courses.length === 0) setIcsError('没有解析到课程，请检查文件内容')
     } catch {
-      setIcsError('无法连接导入服务，请先启动后端（npm run server）')
+      setIcsError('解析失败，请确认这是 ICS 格式的课表文件')
     } finally {
       setIcsBusy(false)
     }
