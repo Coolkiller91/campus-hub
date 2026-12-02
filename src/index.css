@@ -1,13 +1,15 @@
 :root {
-  --bg: #080a0e;
-  --surface: #12161c;
-  --surface-2: #171c24;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.13);
+  --bg: #070910;
+  --surface: rgba(255, 255, 255, 0.045);
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.14);
   --text: #edf1f5;
   --muted: #9aa3b2;
   --dim: #626c7a;
   --mint: #6fe3c4;
+  --azure: #6ea8ff;
+  --violet: #a78bfa;
   --amber: #ffb86b;
   --rain: #6ea8ff;
 
@@ -35,8 +37,12 @@ body {
   margin: 0;
   min-height: 100svh;
   background-color: #05070a;
-  background-image: radial-gradient(720px 420px at 50% 0%, rgba(111, 227, 196, 0.05), transparent 70%);
+  background-image:
+    radial-gradient(900px 480px at 12% -4%, rgba(111, 227, 196, 0.1), transparent 62%),
+    radial-gradient(860px 620px at 102% 18%, rgba(110, 168, 255, 0.09), transparent 66%),
+    radial-gradient(760px 720px at 38% 112%, rgba(167, 139, 250, 0.08), transparent 70%);
   background-repeat: no-repeat;
+  background-attachment: fixed;
 }
 
 button {
